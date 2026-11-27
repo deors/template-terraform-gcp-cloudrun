@@ -42,19 +42,26 @@ scripts/
 ## Verification
 
 This template owns its own post-apply verification at the canonical path
-`scripts/verify.sh`. After `terraform apply`, the **workshop-platform-eng**
+`scripts/verify.sh`. After `tofu apply`, the **workshop-platform-eng**
 orchestrator checks out the generated `{app-name}-infra` repository and runs
 this script, then surfaces the pass/fail counts. Because the assertions live
-next to the Terraform that defines the expectations (**TBC**, …), the orchestrator stays template-agnostic:
+next to the Terraform that defines the expectations (Cloud Run readiness,
+capacity and egress, IAP, exposure, logging, alerting, networking), the
+orchestrator stays template-agnostic:
 any infra template that exposes `scripts/verify.sh` plugs in without changing
 the platform.
 
-The script reads `APP_NAME` and `ENVIRONMENT`, queries GCP with **TBC**, and
-exits non-zero if any check fails. To run it locally against a deployed
-environment (a `gcloud auth login` session must be active):
+The script reads `APP_NAME`, `ENVIRONMENT`, `GCP_PROJECT`, `GCP_REGION` and,
+optionally, `MAIN_DOMAIN`, queries GCP with `gcloud` and `jq`, and exits 0 when
+every check passes, 1 when any fails and 2 on an invalid invocation. Pass/fail
+counts are written to `/tmp/verify-summary.txt` on every exit. To run it
+locally against a deployed environment (a `gcloud auth login` session must be
+active; the dev end-to-end probe also needs permission to sign JWTs as the
+test identity):
 
 ```bash
-APP_NAME=<app> ENVIRONMENT=<env> bash scripts/verify.sh
+APP_NAME=<app> ENVIRONMENT=<env> GCP_PROJECT=<project> GCP_REGION=<region> \
+MAIN_DOMAIN=<domain> bash scripts/verify.sh
 ```
 
 ---
