@@ -1,0 +1,14 @@
+# Checkov configuration for non-production environments (dev, staging).
+# Mirrors .checkov.yaml plus the checks that are prod-only baselines.
+# Keep the skip lists in sync with .checkov.yaml when adding/removing entries.
+#   checkov -d terraform/environments/<dev|staging> --config-file .checkov.nonprod.yaml
+
+compact: false
+
+skip-check:
+  # ── Customer-managed encryption keys – out of scope ─────────────────────────
+  - CKV_GCP_84    # Artifact Registry CSEK/CMEK: Google-managed keys; Cloud KMS key management is not template scope
+
+  # ── Prod-only baselines, skipped for dev/staging ────────────────────────────
+  # None yet. Add a check here, with its reason, only when prod passes it
+  # natively and dev/staging deliberately do not.
