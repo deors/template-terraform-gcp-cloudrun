@@ -56,6 +56,26 @@ variable "app_port" {
   default     = 8080
 }
 
+variable "egress_allowed_cidrs" {
+  description = "External destination CIDR ranges the application may reach through Cloud NAT. Empty denies all internet egress. Each range must be approved for the application; 0.0.0.0/0 is rejected."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = alltrue([for c in var.egress_allowed_cidrs : can(cidrhost(c, 0)) && !endswith(c, "/0")])
+    error_message = "egress_allowed_cidrs entries must be valid IPv4 CIDR ranges with a prefix length greater than 0."
+  }
+}
+
+variable "egress_allowed_ports" {
+  description = "TCP ports opened towards egress_allowed_cidrs"
+  type        = list(string)
+  default     = ["443"]
+  validation {
+    condition     = length(var.egress_allowed_ports) > 0
+    error_message = "egress_allowed_ports must list at least one port."
+  }
+}
+
 variable "flow_log_sampling" {
   description = "VPC flow log sampling rate as a decimal fraction (0.0–1.0). Applied to every subnet."
   type        = number

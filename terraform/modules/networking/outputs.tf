@@ -31,9 +31,13 @@ output "services_subnet_id" {
 output "firewall_rule_ids" {
   description = "Map of firewall rule short names to their IDs"
   value = {
-    allow_internal_app     = google_compute_firewall.allow_internal_app.id
-    allow_lb_health_checks = google_compute_firewall.allow_lb_health_checks.id
-    deny_all_ingress       = google_compute_firewall.deny_all_ingress.id
+    allow_internal_app       = google_compute_firewall.allow_internal_app.id
+    allow_lb_health_checks   = google_compute_firewall.allow_lb_health_checks.id
+    deny_all_ingress         = google_compute_firewall.deny_all_ingress.id
+    allow_egress_internal    = google_compute_firewall.allow_egress_internal.id
+    allow_egress_google_apis = google_compute_firewall.allow_egress_google_apis.id
+    allow_egress_approved    = one(google_compute_firewall.allow_egress_approved[*].id)
+    deny_all_egress          = google_compute_firewall.deny_all_egress.id
   }
 }
 

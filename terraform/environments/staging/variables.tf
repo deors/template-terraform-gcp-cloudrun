@@ -83,3 +83,9 @@ variable "auth_test_identity_impersonators" {
   type        = list(string)
   default     = []
 }
+
+variable "egress_allowed_cidrs" {
+  description = "External destination CIDR ranges (HTTPS) the application is approved to reach. Empty denies all internet egress; 0.0.0.0/0 is rejected."
+  type        = list(string)
+  default     = []
+}
