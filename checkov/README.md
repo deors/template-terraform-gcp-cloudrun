@@ -12,7 +12,7 @@ repository root.
 | `CKV2_GCPCR_2` | Cloud Run v2 runs as a service account managed in this configuration (never the default compute account) | all |
 | `CKV2_GCPCR_3` | Cloud Run v2 and IAP IAM members are not `allUsers` / `allAuthenticatedUsers` | all |
 | `CKV2_GCPCR_4` | Cloud Run v2 and IAP IAM bindings include neither `allUsers` nor `allAuthenticatedUsers` | all |
-| `CKV2_GCPCR_5` | SSL policies use a `MODERN` or `RESTRICTED` profile with TLS 1.2 or higher | all |
+| `CKV2_GCPCR_5` | SSL policies use a `MODERN` or `RESTRICTED` profile with minimum TLS version 1.3 | all |
 | `CKV2_GCPCR_6` | HTTPS target proxies reference an SSL policy | all |
 | `CKV2_GCPCR_7` | Cloud Logging buckets retain logs for at least 90 days | prod |
 

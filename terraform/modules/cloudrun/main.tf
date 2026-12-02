@@ -380,7 +380,6 @@ resource "google_compute_region_url_map" "redirect" {
   }
 }
 
-# RESTRICTED profile with a TLS 1.2 floor; TLS 1.3 is negotiated when the client supports it.
 resource "google_compute_region_ssl_policy" "this" {
   count = local.custom_domain ? 1 : 0
 
@@ -388,7 +387,7 @@ resource "google_compute_region_ssl_policy" "this" {
   name            = "ssl-${local.prefix}"
   region          = var.region
   profile         = "RESTRICTED"
-  min_tls_version = "TLS_1_2"
+  min_tls_version = var.min_tls_version
 }
 
 resource "google_certificate_manager_dns_authorization" "this" {

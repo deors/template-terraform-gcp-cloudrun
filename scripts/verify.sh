@@ -356,7 +356,7 @@ else
 
   SSL_JSON=$(gobj compute ssl-policies describe "ssl-${PREFIX}" --region="$GCP_REGION")
   assert_eq "SSL policy profile" "$(jq -r '.profile // "missing"' <<<"$SSL_JSON")" "RESTRICTED"
-  assert_eq "SSL policy minimum TLS" "$(jq -r '.minTlsVersion // "missing"' <<<"$SSL_JSON")" "TLS_1_2"
+  assert_eq "SSL policy minimum TLS" "$(jq -r '.minTlsVersion // "missing"' <<<"$SSL_JSON")" "TLS_1_3"
 
   describe_cert() { gobj certificate-manager certificates describe "cert-${PREFIX}" --location="$GCP_REGION"; }
   CERT_JSON=$(describe_cert)

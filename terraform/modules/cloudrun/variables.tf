@@ -217,6 +217,17 @@ variable "proxy_only_subnet_id" {
   nullable    = false
 }
 
+variable "min_tls_version" {
+  description = "Minimum TLS version of the load balancer's SSL policy. The platform baseline requires TLS 1.3 in every environment; the validation accepts no other value, so no caller can weaken it."
+  type        = string
+  default     = "TLS_1_3"
+
+  validation {
+    condition     = contains(["TLS_1_3"], var.min_tls_version)
+    error_message = "min_tls_version must be TLS_1_3: the platform TLS baseline forbids TLS 1.2 or older in every environment."
+  }
+}
+
 variable "app_dns_zone_name" {
   description = "Cloud DNS zone for the application A record (networking module app_dns_zone_name output). Required when app_fqdn is set."
   type        = string

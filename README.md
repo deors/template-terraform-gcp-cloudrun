@@ -241,7 +241,7 @@ encryption — are documented once under
 - **Secrets**: Secret Manager, read by the runtime service account only for the secrets the service references. See [Secret Manager Integration](#secret-manager-integration).
 - **Runtime identity**: a dedicated service account per environment, `run-<app>-<env>`, with `roles/logging.logWriter`, `roles/monitoring.metricWriter` and (with tracing) `roles/cloudtrace.agent` on the project — never the default compute service account
 - **Image pull**: by the Cloud Run service agent, granted `roles/artifactregistry.reader` on the environment's remote repository only; upstream registry credentials are read by the Artifact Registry service agent, never by the application (see [Container Registry](#container-registry))
-- **TLS**: on the custom-domain path, a regional SSL policy with the `RESTRICTED` profile and a **TLS 1.2 floor** in all environments; TLS 1.3 is negotiated whenever the client supports it. This is a deliberate, documented deviation from a 1.3-only floor. HTTP on port 80 only redirects to HTTPS. The `run.app` URL's TLS is managed by Google and not configurable
+- **TLS**: 1.3 only on the custom-domain path, in every environment: a regional SSL policy with the `RESTRICTED` profile and minimum TLS version 1.3. The `cloudrun` module defaults `min_tls_version` to `TLS_1_3` and its validation accepts no other value, so no caller can weaken the floor; production passes the value explicitly as documentation of intent, dev and staging inherit the default. `scripts/verify.sh` re-asserts the policy's profile and minimum version against the deployed environment. HTTP on port 80 only redirects to HTTPS. The `run.app` URL's TLS is managed by Google and not configurable
 
 ### Compliance
 
