@@ -101,7 +101,7 @@ MAIN_DOMAIN=<domain> bash scripts/verify.sh
 
 ### Network Isolation
 
-- **Egress**: **TBC** restrict outbound to GCP services (HTTPS 443, DNS 53) only
+- **Egress**: all Cloud Run outbound traffic goes through the Serverless VPC Access connector and is subject to the VPC firewall. Logged deny-all ingress and egress rules (priority 65000, `0.0.0.0/0`) close the network; higher-priority allow rules open only the app and services subnets, and Google APIs over HTTPS through Private Google Access (`googleapis.com` resolves to `private.googleapis.com` in a VPC-private zone). Internet egress is denied by default; list approved destination ranges in `egress_allowed_cidrs` (HTTPS, through Cloud NAT). `0.0.0.0/0` is rejected.
 - **Inbound**: **TBC** Private Endpoint + optional IP restrictions on public endpoint (dev only)
 - **Flow Logs**: **TBC** Network traffic diagnostics logged to dedicate storage for compliance audit trails
 

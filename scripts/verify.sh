@@ -468,6 +468,21 @@ assert_eq "Connector subnet" "$(jq -r '.subnet.name // "missing"' <<<"$CONNECTOR
 
 ZONE_JSON=$(gobj dns managed-zones describe "$PRIVATE_ZONE")
 assert_eq "Private zone $PRIVATE_ZONE visibility" "$(jq -r '.visibility // "missing"' <<<"$ZONE_JSON")" "private"
+
+GAPIS_ZONE_JSON=$(gobj dns managed-zones describe "zone-gapis-${PREFIX}")
+assert_eq "Google APIs zone" "$(jq -r 'if .name == null then "missing" else "\(.dnsName) \(.visibility)" end' <<<"$GAPIS_ZONE_JSON")" "googleapis.com. private"
+
+# Each deny-all rule: direction, priority, range, protocol and logging in one value.
+for DIR in ingress egress; do
+  FW_JSON=$(gobj compute firewall-rules describe "fw-deny-all-${DIR}-${PREFIX}")
+  assert_eq "Firewall deny-all $DIR" \
+    "$(jq -r 'if .name == null then "missing" else "\(.direction) \(.priority) \(((.sourceRanges // []) + (.destinationRanges // [])) | join(",")) \([.denied[]?.IPProtocol] | join(",")) log=\(.logConfig.enable // false)" end' <<<"$FW_JSON")" \
+    "$(tr '[:lower:]' '[:upper:]' <<<"$DIR") 65000 0.0.0.0/0 all log=true"
+done
+
+FW_OPEN=$(glist compute firewall-rules list --filter="network~/${VPC}\$ AND disabled=false")
+assert_eq "Firewall allow rules open to 0.0.0.0/0" \
+  "$(jq -r '[.[] | select(.allowed != null) | select(((.sourceRanges // []) + (.destinationRanges // [])) | index("0.0.0.0/0")) | .name] | if length == 0 then "none" else join(",") end' <<<"$FW_OPEN")" "none"
 echo "::endgroup::"
 
 finish

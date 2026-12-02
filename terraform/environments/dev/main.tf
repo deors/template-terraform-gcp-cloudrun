@@ -47,6 +47,8 @@ module "networking" {
 
   app_port = var.container_port
 
+  egress_allowed_cidrs = var.egress_allowed_cidrs
+
   # Dev's load balancer is external, so the app record goes in the public zone
   main_domain     = var.main_domain
   private_app_dns = false

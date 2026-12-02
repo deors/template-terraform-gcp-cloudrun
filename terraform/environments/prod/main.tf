@@ -47,6 +47,8 @@ module "networking" {
 
   app_port = var.container_port
 
+  egress_allowed_cidrs = var.egress_allowed_cidrs
+
   # Prod's load balancer is internal, so the app record goes in a VPC-private zone
   main_domain     = var.main_domain
   private_app_dns = true

@@ -28,6 +28,9 @@ locals {
     flow_sampling        = var.flow_log_sampling
     metadata             = "INCLUDE_ALL_METADATA"
   }
+
+  # private.googleapis.com VIP range.
+  google_apis_cidr = "199.36.153.8/30"
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -112,8 +115,9 @@ resource "google_compute_subnetwork" "proxy_only" {
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Firewall
-# Governs traffic entering the VPC from the connector and any backing services
-# placed in the subnets; Cloud Run itself is not subject to VPC firewalls.
+# Cloud Run sends all egress through the connector, whose instances are subject
+# to these rules. Logged deny-all rules at priority 65000 close both directions;
+# the allow rules above them open only specific ranges.
 # ──────────────────────────────────────────────────────────────────────────────
 
 resource "google_compute_firewall" "allow_internal_app" {
@@ -169,6 +173,93 @@ resource "google_compute_firewall" "deny_all_ingress" {
   direction     = "INGRESS"
   priority      = 65000
   source_ranges = ["0.0.0.0/0"]
+
+  deny {
+    protocol = "all"
+  }
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
+# Backing services and the internal load balancer address in the VPC subnets.
+resource "google_compute_firewall" "allow_egress_internal" {
+  project = var.project_id
+  name    = "fw-allow-egress-internal-${local.prefix}"
+  network = google_compute_network.this.id
+
+  direction          = "EGRESS"
+  priority           = 1000
+  destination_ranges = [var.app_subnet_cidr, var.services_subnet_cidr]
+
+  allow {
+    protocol = "tcp"
+    ports    = [tostring(var.app_port), "443", "53"]
+  }
+
+  allow {
+    protocol = "udp"
+    ports    = ["53"]
+  }
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
+# Google APIs through Private Google Access; the googleapis.com private zone
+# below resolves every API hostname into this range.
+resource "google_compute_firewall" "allow_egress_google_apis" {
+  project = var.project_id
+  name    = "fw-allow-egress-gapis-${local.prefix}"
+  network = google_compute_network.this.id
+
+  direction          = "EGRESS"
+  priority           = 1000
+  destination_ranges = [local.google_apis_cidr]
+
+  allow {
+    protocol = "tcp"
+    ports    = ["443"]
+  }
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
+# Approved external destinations, reached through Cloud NAT.
+resource "google_compute_firewall" "allow_egress_approved" {
+  count = length(var.egress_allowed_cidrs) > 0 ? 1 : 0
+
+  project = var.project_id
+  name    = "fw-allow-egress-approved-${local.prefix}"
+  network = google_compute_network.this.id
+
+  direction          = "EGRESS"
+  priority           = 1000
+  destination_ranges = var.egress_allowed_cidrs
+
+  allow {
+    protocol = "tcp"
+    ports    = var.egress_allowed_ports
+  }
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
+# Replaces the implied allow-all egress; logged.
+resource "google_compute_firewall" "deny_all_egress" {
+  project = var.project_id
+  name    = "fw-deny-all-egress-${local.prefix}"
+  network = google_compute_network.this.id
+
+  direction          = "EGRESS"
+  priority           = 65000
+  destination_ranges = ["0.0.0.0/0"]
 
   deny {
     protocol = "all"
@@ -238,6 +329,42 @@ resource "google_dns_managed_zone" "private" {
   }
 
   labels = local.base_labels
+}
+
+# Resolves googleapis.com to the private.googleapis.com VIPs so API calls stay
+# within the Google APIs egress rule.
+resource "google_dns_managed_zone" "google_apis" {
+  project     = var.project_id
+  name        = "zone-gapis-${local.prefix}"
+  dns_name    = "googleapis.com."
+  description = "Private Google Access for ${local.prefix}"
+  visibility  = "private"
+
+  private_visibility_config {
+    networks {
+      network_url = google_compute_network.this.id
+    }
+  }
+
+  labels = local.base_labels
+}
+
+resource "google_dns_record_set" "google_apis_a" {
+  project      = var.project_id
+  managed_zone = google_dns_managed_zone.google_apis.name
+  name         = "private.googleapis.com."
+  type         = "A"
+  ttl          = 300
+  rrdatas      = [for i in range(4) : cidrhost(local.google_apis_cidr, i)]
+}
+
+resource "google_dns_record_set" "google_apis_cname" {
+  project      = var.project_id
+  managed_zone = google_dns_managed_zone.google_apis.name
+  name         = "*.googleapis.com."
+  type         = "CNAME"
+  ttl          = 300
+  rrdatas      = ["private.googleapis.com."]
 }
 
 data "google_dns_managed_zones" "this" {
