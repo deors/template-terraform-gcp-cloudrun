@@ -267,7 +267,11 @@ environment's `.tfvars`; they become plain environment variables on the
 container. Do not put secrets here — use
 [Secret Manager Integration](#secret-manager-integration) instead.
 
-Besides `PORT`, the template injects the trace sampling contract,
+The template always injects the archetype's environment-variable contract:
+`PORT` (the container port), `APP_NAME`, `APP_ENV` (the environment name),
+and `IMAGE_TAG` (parsed from the image reference). Applications should read
+these rather than invent their own names; a key redefined in `app_settings`
+overrides the injected value. It also injects the trace sampling contract,
 `OTEL_TRACES_SAMPLER` and `OTEL_TRACES_SAMPLER_ARG`, with the environment's
 sampling rate; Cloud Run itself adds `K_SERVICE`, `K_REVISION` and
 `K_CONFIGURATION`. Example:
@@ -281,10 +285,11 @@ app_settings = {
 
 Terraform owns these settings only at creation: it seeds the initial set and
 then ignores drift on them. From the first deployment onwards the pipeline
-owns them — it adds new settings as the application evolves, and a re-apply
-never strips them. The flip side: changing these inputs in Terraform affects
-only newly created stacks; on a running app, settings are applied through the
-deployment pipeline.
+owns them — it restamps the identity variables on each deploy and adds new
+settings as the application evolves, and a re-apply never strips them. The
+flip side: changing these inputs in Terraform affects only newly created
+stacks; on a running app, settings are applied through the deployment
+pipeline.
 
 ### Secret Manager Integration
 

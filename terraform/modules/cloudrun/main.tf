@@ -20,8 +20,28 @@ locals {
   private_registry   = var.registry_credentials_secret_id != ""
   registry_secret    = startswith(var.registry_credentials_secret_id, "projects/") ? var.registry_credentials_secret_id : "projects/${var.project_id}/secrets/${var.registry_credentials_secret_id}"
   image_repository   = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.images.repository_id}"
-  plain_env          = merge(var.app_settings, var.trace_env_vars)
   referenced_secrets = toset([for v in values(var.secret_env_vars) : v.secret_id])
+
+  # Tag from the image reference: after "@" for digest pins; otherwise only the
+  # last path segment may carry a tag (a ":" in an earlier segment is a
+  # registry port, e.g. "registry:5000/img").
+  image_last_segment = element(split("/", var.container_image), length(split("/", var.container_image)) - 1)
+  image_tag = strcontains(var.container_image, "@") ? split("@", var.container_image)[1] : (
+    strcontains(local.image_last_segment, ":") ? split(":", local.image_last_segment)[1] : "latest"
+  )
+
+  # Container environment seeded at creation; app_settings override the
+  # identity contract. PORT is injected by Cloud Run from container_port.
+  plain_env = merge(
+    {
+      # App identity contract; the pipeline restamps these on each deploy
+      APP_NAME  = var.name
+      APP_ENV   = var.environment
+      IMAGE_TAG = local.image_tag
+    },
+    var.app_settings,
+    var.trace_env_vars,
+  )
 
   custom_domain  = var.app_fqdn != ""
   app_url        = local.custom_domain ? "https://${var.app_fqdn}" : google_cloud_run_v2_service.this.uri

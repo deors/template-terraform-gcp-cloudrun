@@ -271,6 +271,14 @@ for LABEL in "application=${APP_LC}" "environment=${ENVIRONMENT}" "managed-by=op
   assert_eq "Label ${LABEL%%=*}" "$(jq -r --arg k "${LABEL%%=*}" '.metadata.labels[$k] // "missing"' <<<"$SVC_JSON")" "${LABEL#*=}"
 done
 
+container_env() {
+  # $1 = variable name; prints its plain value on the service template
+  jq -r --arg n "$1" '[.spec.template.spec.containers[0].env[]? | select(.name==$n)][0].value // "missing"' <<<"$SVC_JSON"
+}
+assert_eq "Env APP_NAME" "$(container_env APP_NAME)" "$APP_NAME"
+assert_eq "Env APP_ENV" "$(container_env APP_ENV)" "$ENVIRONMENT"
+assert_not_empty "Env IMAGE_TAG" "$(container_env IMAGE_TAG)"
+
 SVC_URL=$(jq -r '.status.url // ""' <<<"$SVC_JSON")
 HEALTH_PATH=$(jq -r '.spec.template.spec.containers[0].startupProbe.httpGet.path // "/"' <<<"$SVC_JSON")
 echo "::endgroup::"
