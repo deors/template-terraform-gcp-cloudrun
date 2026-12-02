@@ -1,0 +1,11 @@
+metadata:
+  id: "CKV2_GCPCR_6"
+  name: "Ensure HTTPS target proxies reference an SSL policy"
+  category: "ENCRYPTION"
+definition:
+  cond_type: "attribute"
+  resource_types:
+    - "google_compute_region_target_https_proxy"
+    - "google_compute_target_https_proxy"
+  attribute: "ssl_policy"
+  operator: "exists"

@@ -1,0 +1,11 @@
+metadata:
+  id: "CKV2_GCPCR_7"
+  name: "Ensure Cloud Logging buckets retain logs for at least 90 days"
+  category: "LOGGING"
+definition:
+  cond_type: "attribute"
+  resource_types:
+    - "google_logging_project_bucket_config"
+  attribute: "retention_days"
+  operator: "greater_than_or_equal"
+  value: 90

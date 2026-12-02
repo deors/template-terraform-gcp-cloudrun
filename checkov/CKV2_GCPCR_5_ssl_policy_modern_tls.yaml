@@ -1,0 +1,24 @@
+metadata:
+  id: "CKV2_GCPCR_5"
+  name: "Ensure load balancer SSL policies use a MODERN or RESTRICTED profile with TLS 1.2 or higher"
+  category: "ENCRYPTION"
+definition:
+  and:
+    - cond_type: "attribute"
+      resource_types:
+        - "google_compute_region_ssl_policy"
+        - "google_compute_ssl_policy"
+      attribute: "min_tls_version"
+      operator: "within"
+      value:
+        - "TLS_1_2"
+        - "TLS_1_3"
+    - cond_type: "attribute"
+      resource_types:
+        - "google_compute_region_ssl_policy"
+        - "google_compute_ssl_policy"
+      attribute: "profile"
+      operator: "within"
+      value:
+        - "MODERN"
+        - "RESTRICTED"

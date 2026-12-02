@@ -1,0 +1,11 @@
+metadata:
+  id: "CKV2_GCPCR_1"
+  name: "Ensure Cloud Run v2 services accept traffic only from internal load balancers"
+  category: "NETWORKING"
+definition:
+  cond_type: "attribute"
+  resource_types:
+    - "google_cloud_run_v2_service"
+  attribute: "ingress"
+  operator: "equals"
+  value: "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"

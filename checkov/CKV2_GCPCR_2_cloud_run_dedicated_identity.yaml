@@ -1,0 +1,25 @@
+# Passes only when the service references a google_service_account declared in
+# the configuration, so neither the default compute account nor an external
+# email literal is accepted.
+metadata:
+  id: "CKV2_GCPCR_2"
+  name: "Ensure Cloud Run v2 services run as a service account managed in this configuration"
+  category: "IAM"
+definition:
+  and:
+    - cond_type: "filter"
+      attribute: "resource_type"
+      operator: "within"
+      value:
+        - "google_cloud_run_v2_service"
+    - cond_type: "attribute"
+      resource_types:
+        - "google_cloud_run_v2_service"
+      attribute: "template.service_account"
+      operator: "exists"
+    - cond_type: "connection"
+      resource_types:
+        - "google_cloud_run_v2_service"
+      connected_resource_types:
+        - "google_service_account"
+      operator: "exists"
