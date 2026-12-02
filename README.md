@@ -75,7 +75,7 @@ MAIN_DOMAIN=<domain> bash scripts/verify.sh
 - **Availability**: **TBC**
 - **Networking**: **TBC**
 - **Log Retention**: **TBC**
-- **Checkov Baseline**: **TBC**
+- **Checkov Baseline**: `.checkov.nonprod.yaml` (relaxed)
 
 ### Staging (`staging/`)
 
@@ -84,7 +84,7 @@ MAIN_DOMAIN=<domain> bash scripts/verify.sh
 - **Availability**: **TBC**
 - **Networking**: **TBC**
 - **Log Retention**: **TBC**
-- **Checkov Baseline**: **TBC**
+- **Checkov Baseline**: `.checkov.nonprod.yaml` (relaxed)
 
 ### Production (`prod/`)
 
@@ -93,7 +93,7 @@ MAIN_DOMAIN=<domain> bash scripts/verify.sh
 - **Availability**: **TBC**
 - **Networking**: **TBC**
 - **Log Retention**: **TBC**
-- **Checkov Baseline**: **TBC**
+- **Checkov Baseline**: `.checkov.yaml` (strict)
 
 ---
 
@@ -113,9 +113,10 @@ MAIN_DOMAIN=<domain> bash scripts/verify.sh
 
 ### Compliance
 
-- **Checkov**: Infrastructure security policy enforcement with environment-specific baselines (prod strict, dev/staging relaxed)
+- **Checkov**: Infrastructure security policy enforcement with environment-specific baselines (prod strict, dev/staging relaxed). Each environment directory is scanned with its own config — `checkov -d terraform/environments/prod --config-file .checkov.yaml`, dev and staging with `.checkov.nonprod.yaml` — and must report zero failures. Never scan `terraform/modules` on its own: with no caller, Checkov judges the module defaults, which are deliberately non-prod-shaped. Every skip in both files carries a stated reason; prod-only baselines are listed only in the nonprod file
 - **Diagnostics**: Comprehensive logging to **TBC** (HTTP logs, console logs, audit logs, platform logs)
 - **Encryption**: End-to-end TLS encryption (enabled **TBC**)
+- **Encryption at rest**: Google-managed keys; customer-managed keys (Cloud KMS) are out of scope, so the Artifact Registry CMEK check is skipped in both Checkov configs
 
 ---
 
