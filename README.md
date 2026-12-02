@@ -14,18 +14,17 @@ When used with the **workshop-platform-eng** provisioning workflow:
 
 | Component | Description | Environment-Specific |
 |-----------|-------------|----------------------|
-| **Project & labels** | All environments share one project; every resource carries `application`, `environment`, `managed-by` and `platform` labels and a `<app>-<env>` name prefix | Yes (one label set and prefix per env) |
+| **Project & labels** | One shared project; every resource carries the `application`, `environment`, `managed-by` and `platform` labels and a `<app>-<env>` name prefix | Yes (one prefix and label set per env) |
 | **VPC network** | Custom-mode VPC with app, services and connector subnets, Private Google Access on all of them | Yes (unique CIDR ranges per env) |
 | **Firewall rules** | Logged deny-all ingress and egress, with allow rules only for the VPC subnets, Google APIs and approved destinations | All environments |
-| **Cloud Router + Cloud NAT** | Outbound path to approved external destinations; NAT logs errors | All environments |
-| **Cloud DNS** | VPC-private zones: an internal zone, `googleapis.com` → `private.googleapis.com`, and the application FQDN (split-horizon) | App FQDN in the public zone (dev) / VPC-private zone (staging, prod) |
-| **VPC Flow Logs** | 5-minute aggregation, 50 % sampling, all metadata, on every subnet | All environments |
+| **Cloud Router + Cloud NAT** | Outbound path to approved external destinations | All environments |
+| **Cloud DNS** | Split-horizon: app FQDN record for the load balancer; VPC-private zones for internal names and `googleapis.com` | Yes (public zone record in dev, VPC-private zone in staging/prod) |
+| **VPC Flow Logs** | Network traffic diagnostics on every subnet | All environments |
 | **Serverless VPC Access connector** | Carries all Cloud Run egress into the VPC, where the firewall applies | All environments |
-| **Cloud Run service** | Container runtime with a dedicated service account, startup and liveness probes, all egress through the connector | Yes (CPU/memory and instance range per env) |
-| **Ingress** | Who can reach the service at the network level | All traffic (dev) / Internal and Cloud Load Balancing (staging, prod) |
-| **Authentication** | Identity-Aware Proxy on the service, in every environment; access by assignment, plus a non-interactive end-to-end test identity | All environments |
+| **Load balancer** | Regional Application Load Balancer with Certificate Manager certificate and HTTP→HTTPS redirect, when `main_domain` is set | Yes (external in dev, internal in staging/prod) |
+| **Cloud Run service** | Container runtime with dedicated service account, health probes, ingress restriction and all egress through the connector | Yes (CPU/memory, instance range and ingress per env) |
+| **Authentication** | Identity-Aware Proxy on the service; access by assignment, plus a non-interactive end-to-end test identity | All environments |
 | **Artifact Registry** | Remote repository proxying the upstream container registry, with optional upstream credentials from Secret Manager | All environments |
-| **Load balancer** | Regional Application Load Balancer, serverless NEG, Certificate Manager certificate, HTTP→HTTPS redirect — only when `main_domain` is set | External (dev) / Internal (staging, prod) |
 | **Cloud Logging bucket** | Application logs routed by a sink to a bucket of their own | Yes (retention: 30/60/90 days per env) |
 | **Alert policies** | CPU high, memory high, running instance count low | All environments |
 | **Cloud Trace** | Distributed tracing, sampled client-side through OpenTelemetry variables | Yes (sampling: 100 % / 10 % / 1 % per env) |
@@ -40,13 +39,16 @@ live in the same project, and what groups one environment's resources is their
 
 | Group | Contains | Created by |
 |---|---|---|
-| `<app_name>-<env>` (prefix) + labels `application=<app_name>`, `environment=<env>` | All resources for one environment — VPC, subnets, firewall rules, router and NAT, DNS zones, connector, Cloud Run service, service accounts, Artifact Registry repository, load balancer, log bucket and sink, alert policies | Terraform, in this repo (per environment) |
-| The Terraform state bucket | The Terraform state objects for every environment | Bootstrap script in **workshop-platform-eng** |
+| `<app_name>-<env>` | All resources for one environment — VPC, subnets, firewall rules, router and NAT, DNS zones, connector, Cloud Run service, service accounts, Artifact Registry repository, load balancer, log bucket and sink, alert policies | Terraform, in this repo (per environment) |
+| Terraform state bucket | The Terraform state for every environment | Bootstrap script in **workshop-platform-eng** |
 
-Labels are metadata, not a container: they have no lifecycle over the
-resources that carry them, and not every resource type supports them
-(service accounts, firewall rules and IAM bindings don't — those are
-identified by their `<app>-<env>` name).
+Labels are metadata, **not a container**: they have no lifecycle over the
+resources that carry them.
+
+- Environment resources match `application` + `environment` + `platform`
+  labels and the `<app_name>-<env>` name prefix
+- Resource types without labels (service accounts, firewall rules, IAM
+  bindings) are identified by the name prefix alone
 
 Practical implications:
 
@@ -122,12 +124,9 @@ in without changing the platform.
 |----------|----------|---------|
 | `APP_NAME` | Yes | Application name |
 | `ENVIRONMENT` | Yes | One of `dev`, `staging`, `prod` |
-| `GCP_PROJECT` | Yes | Project the stack was applied to |
-| `GCP_REGION` | Yes | Region the stack was applied to |
+| `GCP_PROJECT` | Yes | Project the stack was applied to (never taken from the `gcloud` configuration) |
+| `GCP_REGION` | Yes | Region the stack was applied to (never taken from the `gcloud` configuration) |
 | `MAIN_DOMAIN` | No | Root domain with a public Cloud DNS zone in the project. Adds load balancer, certificate and DNS checks |
-
-Project and region are never taken from the ambient `gcloud` configuration: a
-lookup in the wrong place would report a healthy stack as missing.
 
 ### Outputs
 
@@ -155,7 +154,8 @@ run.
 
 Grouped assertions: project (readable — if not, the remaining groups are
 skipped and the run fails), Cloud Run service (service and latest revision
-ready, mandatory labels), capacity and egress (min/max instances, CPU and
+ready, mandatory labels — readiness, like certificate provisioning below, gets
+a bounded wait of up to ten minutes after a fresh apply), capacity and egress (min/max instances, CPU and
 memory limits, the VPC connector, all-traffic egress), authentication (IAP
 enabled, the IAP service agent as the only invoker, no public principals on
 the service or IAP, the test identity holding IAP access and enabled, the other
@@ -173,10 +173,6 @@ and Private Google Access on every subnet, the proxy-only subnet, Cloud NAT and
 its logging, the connector, the private and Google APIs zones, both logged
 deny-all firewall rules, and no allow rule open to `0.0.0.0/0`).
 
-Values that converge in the minutes after a first apply — service and revision
-readiness, certificate provisioning — get a bounded wait (up to ten minutes)
-before they are asserted; an expired wait still fails the run.
-
 All but the end-to-end group are control-plane assertions. The **end to end**
 group is the one that sends real traffic, against the `run.app` URL and, with
 `MAIN_DOMAIN`, against `https://<app>.<env>.<domain>`: an anonymous `GET` on
@@ -191,17 +187,14 @@ this purpose. Staging and prod accept only internal and load-balancer traffic,
 behind an internal load balancer, so a request from a runner outside the VPC
 would fail on a perfectly healthy deployment; those environments are verified
 through the control plane alone and the group reports a pass explaining the
-skip. Signing the JWT needs `roles/iam.serviceAccountTokenCreator` on the test
-identity (see [Authentication](#authentication)); without it the probe fails
-rather than being skipped.
+skip.
 
 Groups that don't apply to an environment always report a passing check saying
 so — a skipped group never disappears silently from the output.
 
 ### Running locally
 
-An active `gcloud auth login` session with read access to the project's
-resources and IAM policies is required:
+An active `gcloud auth login` session is required:
 
 ```bash
 APP_NAME=<app> ENVIRONMENT=<env> GCP_PROJECT=<project> GCP_REGION=<region> \
@@ -222,19 +215,14 @@ encryption — are documented once under
 | **Compute** | 1 vCPU / 512 MiB | 1 vCPU / 1 GiB | 2 vCPU / 2 GiB |
 | **Instances** | 1 fixed — no scale to zero, no scale-out | Autoscale 1–3 | Autoscale 3–10 (min 3 to spread across zones) |
 | **Availability** | Single instance, no zonal redundancy | Instances spread across the region's zones | At least three instances across the region's zones |
-| **Ingress** | All traffic — the `run.app` URL is reachable from GitHub-hosted runners, which have no fixed IP and are not in the VPC; IAP still applies | Internal and Cloud Load Balancing — reachable only from the VPC and through the load balancer | Internal and Cloud Load Balancing |
-| **Load balancer** (with `main_domain`) | Regional external Application Load Balancer, Standard tier | Regional internal Application Load Balancer | Regional internal Application Load Balancer |
+| **Exposure** | Internet-facing — ingress all and an external load balancer, for CI smoke tests from GitHub-hosted runners (no fixed IP, not in the VPC); IAP still applies | Internal — ingress from the VPC and an internal load balancer only | Internal — ingress from the VPC and an internal load balancer only |
 | **VPC CIDR** | `10.10.0.0/16` | `10.20.0.0/16` | `10.30.0.0/16` |
 | **Log retention** | 30 days | 60 days | 90 days |
 | **Trace sampling** | 100 % — full capture while developing | 10 % | 1 % — low overhead at production volume |
-| **Deployment** | All traffic to the latest revision | New revision deployed without traffic, then shifted gradually | New revision deployed without traffic, then shifted gradually |
+| **Deployment** (`traffic_split_enabled`) | All traffic to the latest revision | New revision deployed without traffic, then shifted gradually by the pipeline | New revision deployed without traffic, then shifted gradually by the pipeline |
 | **App DNS record** (with `main_domain`) | Public zone — resolvable from anywhere | VPC-private zone — resolves only inside the VPC | VPC-private zone — resolves only inside the VPC |
 | **Post-apply probe** | HTTPS on the `run.app` URL (and the FQDN): `302` to sign-in anonymously, `200` as the test identity | Control plane only | Control plane only |
 | **Checkov baseline** | `.checkov.nonprod.yaml` (relaxed) | `.checkov.nonprod.yaml` (relaxed) | `.checkov.yaml` (strict) |
-
-The deployment row is not applied by Terraform: the environment exposes it as
-the `traffic_split_enabled` output, and the application's deployment workflow
-acts on it.
 
 ---
 
@@ -242,9 +230,9 @@ acts on it.
 
 ### Network Isolation
 
-- **Egress**: all Cloud Run outbound traffic goes through the Serverless VPC Access connector and is subject to the VPC firewall. Logged deny-all ingress and egress rules (priority 65000, `0.0.0.0/0`) close the network; higher-priority allow rules open only the app and services subnets, and Google APIs over HTTPS through Private Google Access (`googleapis.com` resolves to `private.googleapis.com` in a VPC-private zone). Internet egress is denied by default; list approved destination ranges in `egress_allowed_cidrs` (HTTPS, through Cloud NAT). `0.0.0.0/0` is rejected.
-- **Inbound**: IAP authenticates every request in every environment. Staging and prod restrict ingress to internal and load-balancer traffic, behind an internal load balancer; dev accepts all traffic so CI can reach it. The only principal allowed to invoke the service is the IAP service agent.
-- **Flow Logs**: enabled on every subnet (5-minute aggregation, 50 % sampling, all metadata) and written to Cloud Logging under the project's default log retention; all firewall rules log their matches
+- **Egress**: all Cloud Run outbound traffic goes through the VPC connector into a logged deny-all firewall; only the VPC subnets, Google APIs (HTTPS, Private Google Access) and approved `egress_allowed_cidrs` (HTTPS, Cloud NAT) are open
+- **Inbound**: ingress internal and load balancer only in staging/prod; dev ingress is open for CI access, behind IAP like every environment
+- **Flow Logs**: VPC traffic logged to Cloud Logging on every subnet (5-minute aggregation, 50 % sampling) for compliance audit trails
 - **DNS**: split-horizon — internal environments (staging, prod) publish their FQDN only in a VPC-private zone, so internal addresses never appear in public DNS. Only the certificate's DNS authorization record is public in every environment. `verify.sh` asserts the public record's absence for those environments
 
 ### Identity & Access
@@ -257,9 +245,10 @@ acts on it.
 
 ### Compliance
 
-- **Checkov**: Infrastructure security policy enforcement with environment-specific baselines (prod strict, dev/staging relaxed). Custom policies in [`checkov/`](checkov/README.md) (`CKV2_GCPCR_*`) cover what the built-in checks miss: internal-only Cloud Run ingress (prod), a dedicated runtime service account, no public IAM principals, the load balancer SSL policy, and 90-day log retention (prod)
-- **Logging**: application logs → a per-environment Cloud Logging bucket; load balancer request logs (100 % sampled), VPC flow logs, firewall and NAT logs, and audit logs → Cloud Logging
-- **Encryption**: in transit, TLS from the client to the load balancer or `run.app`, and HTTPS from the load balancer to Cloud Run; at rest, Google-managed keys. Customer-managed keys (Cloud KMS) are out of scope, so the Artifact Registry CMEK check is skipped in both Checkov configs
+- **Checkov**: Infrastructure security policy enforcement with environment-specific baselines (prod strict, dev/staging relaxed), plus custom policies in [`checkov/`](checkov/README.md)
+- **Logging**: application logs → per-environment Cloud Logging bucket; load balancer, flow, firewall, NAT and audit logs → Cloud Logging
+- **Cloud Trace**: End-to-end distributed tracing with environment-appropriate sampling rates
+- **Encryption**: TLS in transit (client to load balancer or `run.app`, load balancer to Cloud Run); Google-managed keys at rest — customer-managed keys are out of scope, so the Artifact Registry CMEK check is skipped
 
 ---
 
@@ -292,19 +281,24 @@ app_settings = {
 
 Terraform owns these settings only at creation: it seeds the initial set and
 then ignores drift on them. From the first deployment onwards the pipeline
-owns them — it sets the environment variables on each new revision as the
-application evolves, and a re-apply never strips them. The flip side: changing
-these inputs in Terraform affects only newly created stacks; on a running app,
-settings are applied through the deployment pipeline.
+owns them — it adds new settings as the application evolves, and a re-apply
+never strips them. The flip side: changing these inputs in Terraform affects
+only newly created stacks; on a running app, settings are applied through the
+deployment pipeline.
 
 ### Secret Manager Integration
 
 Secret Manager has no per-application container: the layout is a **naming
-prefix per environment**, `<app_name>-<environment>-`, for example
-`myapp-dev-db-password`. The application team creates the secrets; the template
-never creates application secrets, it only wires access. Secrets reach the
-container as environment variables through `secret_env_vars`, which maps a
-variable name to a secret and, optionally, a version (default `latest`):
+prefix per environment**, `<app_name>-<environment>-`. The application team
+creates secrets under that prefix, before the apply; the template never creates
+application secrets, it only wires access:
+
+- Secrets listed in `secret_env_vars` are **injected at instance start** as
+  environment variables (never as plaintext settings), from the given version
+  or `latest`.
+- The **runtime service account** is granted
+  `roles/secretmanager.secretAccessor` on exactly those secrets; a secret the
+  service doesn't reference stays unreadable to it.
 
 ```hcl
 secret_env_vars = {
@@ -313,20 +307,10 @@ secret_env_vars = {
 }
 ```
 
-The runtime service account is granted `roles/secretmanager.secretAccessor` on
-exactly the secrets listed there, and on nothing else: a secret the service
-doesn't reference stays unreadable to it, whatever its name. A short name
-refers to the environment's project; a full `projects/<project>/secrets/<name>`
-reference reads a secret from another project. The secret must exist before the
-apply. Create one with:
-
-```bash
-printf '%s' "<value>" | gcloud secrets create myapp-dev-db-password \
-  --project=<project> --replication-policy=automatic --data-file=-
-```
-
-Rotating a secret is a new secret version. With `latest`, new instances pick it
-up when they start; a pinned version changes only through a new revision.
+A short name refers to the environment's project; a full
+`projects/<project>/secrets/<name>` reference reads a secret from another
+project. Rotating a secret is a new version, picked up by new instances when
+pinned to `latest`.
 
 Outside the prefix, and deliberately so: the registry credentials secret (see
 [Container Registry](#container-registry)), owned by the platform and readable
@@ -335,16 +319,16 @@ all — its tokens are signed by IAM (see [Authentication](#authentication)).
 
 ### Container Registry
 
-The pull happens at runtime, never by the identity running Terraform. Every
-environment gets an Artifact Registry **remote repository**,
-`remote-<app>-<env>`, that proxies `container_registry_url` and caches what it
-serves. Cloud Run pulls from that repository, with the Cloud Run service agent,
-and the repository fetches from the upstream registry:
+The pull happens at runtime, by the Cloud Run service agent through the
+environment's Artifact Registry remote repository — never by the identity
+running Terraform. The repository, `remote-<app>-<env>`, proxies
+`container_registry_url` and caches what it serves. The auth path is selected
+by what you provide:
 
-| Registry | Configure | Upstream pull authenticates as |
+| Registry | Configure | Pull authenticates as |
 |---|---|---|
-| Public (public GHCR, Docker Hub, any public registry) | `container_registry_url` + `container_image` | Anonymous — no credentials involved |
-| Private (GHCR, Docker Hub, any registry with username + token) | `container_registry_url` + `container_image` + `registry_username` + `registry_credentials_secret_id` | The username and the token stored in Secret Manager, read by the Artifact Registry service agent |
+| Public (public GHCR, Docker Hub, any public registry) | `container_registry_url` + `container_image` | Anonymous upstream — no credentials involved |
+| Private GHCR / Docker Hub / any registry with username + token | `container_registry_url` + `container_image` + `registry_username` + `registry_credentials_secret_id` | The username and the token in Secret Manager, read by the Artifact Registry service agent |
 
 ```hcl
 container_registry_url = "ghcr.io"
@@ -491,40 +475,9 @@ The following tools must be installed and on `$PATH`:
 | [`jq`](https://jqlang.github.io/jq/) | JSON processing in `scripts/verify.sh` |
 | [`curl`](https://curl.se/) | End-to-end probe in `scripts/verify.sh` |
 
-**Project prerequisites** — set up once per project, outside this template:
-
-- **Billing**: a billing account linked to the project.
-- **APIs**: enabled on the project:
-
-  ```bash
-  gcloud services enable --project=$GCP_PROJECT \
-    run.googleapis.com compute.googleapis.com vpcaccess.googleapis.com \
-    dns.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com \
-    iap.googleapis.com certificatemanager.googleapis.com logging.googleapis.com \
-    monitoring.googleapis.com cloudtrace.googleapis.com iam.googleapis.com \
-    iamcredentials.googleapis.com cloudresourcemanager.googleapis.com
-  ```
-
-- **Service agents**: the IAP and Artifact Registry service agents, which the
-  template grants roles to, must exist. Creating them is idempotent:
-
-  ```bash
-  gcloud beta services identity create --service=iap.googleapis.com --project=$GCP_PROJECT
-  gcloud beta services identity create --service=artifactregistry.googleapis.com --project=$GCP_PROJECT
-  ```
-
-- **Public DNS zone** (only with `main_domain`): a public Cloud DNS zone for the
-  root domain in the same project, delegated from the domain's registrar.
-- **OAuth client**: none needed. IAP uses a Google-managed client, and the test
-  identity authenticates with an IAM-signed JWT, not an OAuth client ID.
-- **Permissions**: the identity running Terraform creates networks, DNS zones,
-  service accounts, IAM bindings on the project, secrets and services, and the
-  load balancer — project owner, or an equivalent set of admin roles.
-
 **GCP access**: credentials must be active before running any `gcloud` or
-`tofu` command. OpenTofu reads Application Default Credentials, `gcloud` its
-own login. Login and verify that the active project is the one you intend
-before proceeding:
+`tofu` command (`tofu` reads the application-default credentials). Login
+and/or verify your session before proceeding:
 
 ```bash
 export GCP_PROJECT=<project-id>
@@ -532,8 +485,25 @@ export GCP_PROJECT=<project-id>
 gcloud auth login
 gcloud auth application-default login
 gcloud config set project $GCP_PROJECT
-gcloud projects describe $GCP_PROJECT --format='value(projectId)'
 ```
+
+**Project prerequisites**, set up once per project outside this template:
+
+- **Billing**: a billing account linked to the project
+- **APIs**: `run`, `compute`, `vpcaccess`, `dns`, `artifactregistry`,
+  `secretmanager`, `iap`, `certificatemanager`, `logging`, `monitoring`,
+  `cloudtrace`, `iam`, `iamcredentials` and `cloudresourcemanager`
+  (`.googleapis.com`), enabled with `gcloud services enable`
+- **Service agents**: the IAP and Artifact Registry service agents, which the
+  template grants roles to, created with `gcloud beta services identity create
+  --service=<api>` (idempotent)
+- **Public DNS zone** (only with `main_domain`): a public Cloud DNS zone for the
+  root domain in the same project, delegated from the domain's registrar
+- **OAuth client**: none — IAP uses a Google-managed client, and the test
+  identity authenticates with an IAM-signed JWT
+- **Permissions**: the identity running Terraform creates networks, DNS zones,
+  service accounts, project IAM bindings, services and the load balancer —
+  project owner, or an equivalent set of admin roles
 
 ### Step 1 — Bootstrap Terraform state (one-time per app/account)
 
@@ -550,15 +520,24 @@ export GCP_REGION=europe-west1
 export APP_NAME=myapp
 export ENVIRONMENT=dev
 export MAIN_DOMAIN=example.com
-export TFSTATE_BUCKET=<state-bucket>
 ```
 
-The orchestrator's GCP bootstrap (`scripts/bootstrap-tfstate-gcp.sh` in
-**workshop-platform-eng**) creates the state bucket idempotently and reports
-its name as `TFSTATE_BUCKET`. Until that script is available, any Cloud
-Storage bucket works that has object versioning, uniform bucket-level access
-and public access prevention enabled, and that the identity running Terraform
-can read and write.
+From the **workshop-platform-eng** repository:
+
+```bash
+cd /path/to/workshop-platform-eng
+./scripts/bootstrap-tfstate-gcp.sh \
+  --gcp-project $GCP_PROJECT \
+  --gcp-region $GCP_REGION \
+  --app-name $APP_NAME
+
+export TFSTATE_BUCKET=<bucket reported by the script>
+```
+
+Creates a dedicated Cloud Storage bucket for remote state (idempotent), with
+object versioning, uniform bucket-level access and public access prevention.
+Until the GCP script is available in the orchestrator, any bucket with those
+three settings works.
 
 ### Step 2 — Security scan (Checkov)
 
@@ -572,9 +551,7 @@ Do **not** scan `terraform/modules` on its own: with no caller, Checkov judges
 the module *defaults*, which are deliberately non-prod-shaped, and the strict
 baseline fails checks that every actual deployment satisfies.
 
-Run the scans from the repository root: both configs load the custom policies
-from `checkov/` by a relative path, and Checkov silently ignores a directory it
-cannot find.
+From the repository root (the configs load `checkov/` by a relative path):
 
 ```bash
 # dev
@@ -588,8 +565,7 @@ checkov -d terraform/environments/prod --config-file .checkov.yaml
 ```
 
 All three scans must pass (zero failures) before proceeding. Every skip in
-both config files carries a stated reason; prod-only baselines are skipped only
-in the nonprod file.
+both config files carries a stated reason.
 
 ### Step 3 — Init
 
@@ -643,8 +619,7 @@ tofu -chdir=terraform/environments/$ENVIRONMENT apply tfplan
 ### Step 6 — Verify
 
 ```bash
-APP_NAME=$APP_NAME ENVIRONMENT=$ENVIRONMENT GCP_PROJECT=$GCP_PROJECT \
-GCP_REGION=$GCP_REGION MAIN_DOMAIN=$MAIN_DOMAIN ./scripts/verify.sh
+./scripts/verify.sh
 ```
 
 Exits `0` if all assertions pass. A summary is written to
@@ -666,10 +641,6 @@ tofu -chdir=terraform/environments/$ENVIRONMENT destroy \
   -var="container_registry_url=ghcr.io" \
   -var="container_image=deors/template-helloworld-express:latest"
 ```
-
-A deleted log bucket stays reserved for seven days; the bucket name carries a
-random suffix, so re-creating the environment within that window still works.
-The state bucket is not touched.
 
 ---
 
