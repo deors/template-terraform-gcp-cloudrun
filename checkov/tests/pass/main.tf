@@ -49,7 +49,7 @@ resource "google_compute_region_ssl_policy" "this" {
   name            = "ssl-fixture"
   region          = "europe-west1"
   profile         = "RESTRICTED"
-  min_tls_version = "TLS_1_2"
+  min_tls_version = "TLS_1_3"
 }
 
 resource "google_compute_ssl_policy" "this" {

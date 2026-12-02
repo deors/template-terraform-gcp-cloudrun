@@ -64,6 +64,13 @@ resource "google_compute_region_ssl_policy" "weak" {
   min_tls_version = "TLS_1_0"
 }
 
+resource "google_compute_region_ssl_policy" "tls12" {
+  name            = "ssl-tls12"
+  region          = "europe-west1"
+  profile         = "RESTRICTED"
+  min_tls_version = "TLS_1_2"
+}
+
 resource "google_compute_ssl_policy" "weak_profile" {
   name            = "ssl-weak-profile"
   profile         = "COMPATIBLE"

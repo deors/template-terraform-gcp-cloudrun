@@ -95,6 +95,9 @@ module "cloudrun" {
   auth_members                     = var.auth_members
   auth_test_identity_impersonators = var.auth_test_identity_impersonators
 
+  # Prod: TLS 1.3 only on the custom domain (the module default, stated explicitly)
+  min_tls_version = "TLS_1_3"
+
   app_fqdn             = module.networking.app_fqdn
   network_id           = module.networking.network_id
   lb_subnet_id         = module.networking.app_subnet_id
