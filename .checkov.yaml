@@ -1,8 +1,8 @@
 # Checkov configuration for Terraform – GCP Cloud Run (container-based)
 # Docs: https://www.checkov.io/2.Basics/CLI%20Command%20Reference.html
 #
-# Production baseline (prod). Scan each environment directory, never
-# terraform/modules on its own:
+# Production baseline (prod). Run from the repository root and scan each
+# environment directory, never terraform/modules on its own:
 #   checkov -d terraform/environments/prod --config-file .checkov.yaml
 #
 # Enforce hard-fail by default; CI passes --soft-fail=false explicitly.
@@ -11,11 +11,18 @@
 
 compact: false
 
+# Custom policies (CKV2_GCPCR_*). The path is relative to the working
+# directory, and Checkov silently ignores a directory it cannot find.
+external-checks-dir:
+  - checkov
+
 skip-check:
   # ── Customer-managed encryption keys – out of scope ─────────────────────────
   - CKV_GCP_84    # Artifact Registry CSEK/CMEK: the remote repository is a pull-through cache encrypted with Google-managed keys; Cloud KMS key management is not template scope
 
   # ── Prod-only baselines, NOT skipped here — they must pass for prod.
-  # Non-prod environments use .checkov.nonprod.yaml, which currently adds no
-  # further skips: every built-in check that applies passes in all three
-  # environments.
+  # Non-prod environments use .checkov.nonprod.yaml which additionally skips:
+  #   CKV2_GCPCR_1 — Cloud Run ingress internal-load-balancer only (dev
+  #                  accepts all traffic so GitHub-hosted runners can reach it)
+  #   CKV2_GCPCR_7 — log bucket retention ≥ 90 days (retention is environment-
+  #                  driven: 30/60/90; prod meets the floor natively)

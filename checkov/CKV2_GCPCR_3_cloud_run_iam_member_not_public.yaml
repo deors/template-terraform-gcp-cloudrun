@@ -1,0 +1,14 @@
+metadata:
+  id: "CKV2_GCPCR_3"
+  name: "Ensure Cloud Run v2 and IAP Cloud Run IAM members are not allUsers or allAuthenticatedUsers"
+  category: "IAM"
+definition:
+  cond_type: "attribute"
+  resource_types:
+    - "google_cloud_run_v2_service_iam_member"
+    - "google_iap_web_cloud_run_service_iam_member"
+  attribute: "member"
+  operator: "not_within"
+  value:
+    - "allUsers"
+    - "allAuthenticatedUsers"

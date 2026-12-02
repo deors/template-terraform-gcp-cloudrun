@@ -5,10 +5,18 @@
 
 compact: false
 
+# Custom policies (CKV2_GCPCR_*), relative to the working directory.
+external-checks-dir:
+  - checkov
+
 skip-check:
   # ── Customer-managed encryption keys – out of scope ─────────────────────────
   - CKV_GCP_84    # Artifact Registry CSEK/CMEK: Google-managed keys; Cloud KMS key management is not template scope
 
   # ── Prod-only baselines, skipped for dev/staging ────────────────────────────
-  # None yet. Add a check here, with its reason, only when prod passes it
-  # natively and dev/staging deliberately do not.
+  - CKV2_GCPCR_1  # Cloud Run ingress internal-load-balancer only: dev accepts all
+                  # traffic so GitHub-hosted runners can reach it; staging is
+                  # internal and verify.sh asserts it.
+  - CKV2_GCPCR_7  # Log bucket retention ≥ 90 days: retention is environment-driven
+                  # (30/60/90); the 90-day floor is a prod compliance baseline,
+                  # which prod meets natively.
