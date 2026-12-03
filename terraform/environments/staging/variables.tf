@@ -89,3 +89,13 @@ variable "egress_allowed_cidrs" {
   type        = list(string)
   default     = []
 }
+
+variable "apphub_owners" {
+  description = "Owner contact emails recorded on the App Hub application: { business, developer, operator }, each a list of emails"
+  type = object({
+    business  = optional(list(string), [])
+    developer = optional(list(string), [])
+    operator  = optional(list(string), [])
+  })
+  default = {}
+}

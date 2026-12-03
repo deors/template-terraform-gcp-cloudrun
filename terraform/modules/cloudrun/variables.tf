@@ -241,3 +241,28 @@ variable "public_dns_zone_name" {
   default     = ""
   nullable    = false
 }
+
+# ──────────────────────────────────────────────────────────────────────────────
+# App Hub
+# ──────────────────────────────────────────────────────────────────────────────
+
+variable "apphub_criticality" {
+  description = "App Hub criticality of the environment's application and services: MISSION_CRITICAL, HIGH, MEDIUM or LOW"
+  type        = string
+  default     = "LOW"
+  validation {
+    condition     = contains(["MISSION_CRITICAL", "HIGH", "MEDIUM", "LOW"], var.apphub_criticality)
+    error_message = "apphub_criticality must be one of: MISSION_CRITICAL, HIGH, MEDIUM, LOW."
+  }
+}
+
+variable "apphub_owners" {
+  description = "Owner contact emails recorded on the App Hub application, by role"
+  type = object({
+    business  = optional(list(string), [])
+    developer = optional(list(string), [])
+    operator  = optional(list(string), [])
+  })
+  default  = {}
+  nullable = false
+}

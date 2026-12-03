@@ -104,4 +104,8 @@ module "cloudrun" {
   proxy_only_subnet_id = module.networking.proxy_only_subnet_id
   app_dns_zone_name    = module.networking.app_dns_zone_name
   public_dns_zone_name = module.networking.public_dns_zone_name
+
+  # Prod: App Hub criticality HIGH
+  apphub_criticality = "HIGH"
+  apphub_owners      = var.apphub_owners
 }

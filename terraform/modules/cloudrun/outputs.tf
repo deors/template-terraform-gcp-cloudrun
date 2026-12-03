@@ -71,3 +71,17 @@ output "auth_token_command" {
   description = "Shell command that prints a 10-minute JWT signed by the test identity for app_url; send it as 'Authorization: Bearer <token>'"
   value       = "printf '{\"iss\":\"${google_service_account.test_identity.email}\",\"sub\":\"${google_service_account.test_identity.email}\",\"aud\":\"${local.token_audience}\",\"iat\":%s,\"exp\":%s}' \"$(date +%s)\" \"$(($(date +%s)+600))\" | gcloud iam service-accounts sign-jwt --iam-account=${google_service_account.test_identity.email} --quiet /dev/stdin /dev/stdout 2>/dev/null"
 }
+
+# ──────────────────────────────────────────────────────────────────────────────
+# App Hub
+# ──────────────────────────────────────────────────────────────────────────────
+
+output "apphub_application_id" {
+  description = "Resource name of the environment's App Hub application"
+  value       = google_apphub_application.this.name
+}
+
+output "apphub_console_url" {
+  description = "Google Cloud console page of the environment's App Hub application"
+  value       = "https://console.cloud.google.com/apphub/applications/details/locations/${var.region}/${google_apphub_application.this.application_id}?project=${var.project_id}"
+}
