@@ -508,3 +508,95 @@ resource "google_dns_record_set" "app" {
   ttl          = 300
   rrdatas      = [google_compute_address.lb[0].address]
 }
+
+# ──────────────────────────────────────────────────────────────────────────────
+# App Hub application (requires the project prerequisite in the README)
+# ──────────────────────────────────────────────────────────────────────────────
+
+locals {
+  apphub_environment = {
+    dev     = "DEVELOPMENT"
+    staging = "STAGING"
+    prod    = "PRODUCTION"
+  }[var.environment]
+
+  # App Hub service id => discovered service URI.
+  apphub_services = merge(
+    { "run-${local.prefix}" = "//run.googleapis.com/${google_cloud_run_v2_service.this.id}" },
+    local.custom_domain ? {
+      "fr-https-${local.prefix}" = "//compute.googleapis.com/${google_compute_forwarding_rule.https[0].id}"
+      "fr-http-${local.prefix}"  = "//compute.googleapis.com/${google_compute_forwarding_rule.http[0].id}"
+    } : {},
+  )
+}
+
+resource "google_apphub_application" "this" {
+  project        = var.project_id
+  location       = var.region
+  application_id = local.prefix
+  display_name   = local.prefix
+  description    = "${var.name} application, ${var.environment} environment"
+
+  scope {
+    type = "REGIONAL"
+  }
+
+  attributes {
+    environment {
+      type = local.apphub_environment
+    }
+
+    criticality {
+      type = var.apphub_criticality
+    }
+
+    dynamic "business_owners" {
+      for_each = var.apphub_owners.business
+      content {
+        email = business_owners.value
+      }
+    }
+
+    dynamic "developer_owners" {
+      for_each = var.apphub_owners.developer
+      content {
+        email = developer_owners.value
+      }
+    }
+
+    dynamic "operator_owners" {
+      for_each = var.apphub_owners.operator
+      content {
+        email = operator_owners.value
+      }
+    }
+  }
+}
+
+data "google_apphub_discovered_service" "this" {
+  for_each = local.apphub_services
+
+  project     = var.project_id
+  location    = var.region
+  service_uri = each.value
+}
+
+resource "google_apphub_service" "this" {
+  for_each = local.apphub_services
+
+  project            = var.project_id
+  location           = var.region
+  application_id     = google_apphub_application.this.application_id
+  service_id         = each.key
+  discovered_service = data.google_apphub_discovered_service.this[each.key].name
+
+  attributes {
+    environment {
+      type = local.apphub_environment
+    }
+
+    criticality {
+      type = var.apphub_criticality
+    }
+  }
+}

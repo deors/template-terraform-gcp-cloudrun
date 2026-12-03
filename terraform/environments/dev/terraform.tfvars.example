@@ -24,3 +24,9 @@ app_settings = {
 # External HTTPS destinations the application is approved to reach. Internet
 # egress is denied by default; Google APIs need no entry.
 # egress_allowed_cidrs = ["203.0.113.0/24"]
+
+# Owner contacts recorded on the environment's App Hub application (optional).
+# apphub_owners = {
+#   developer = ["myapp-developers@example.com"]
+#   operator  = ["platform-ops@example.com"]
+# }

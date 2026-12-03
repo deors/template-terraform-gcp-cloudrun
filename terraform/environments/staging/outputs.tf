@@ -62,3 +62,13 @@ output "auth_token_command" {
   description = "Shell command that prints a 10-minute JWT signed by the test identity for app_url"
   value       = module.cloudrun.auth_token_command
 }
+
+output "apphub_application_id" {
+  description = "Resource name of the environment's App Hub application"
+  value       = module.cloudrun.apphub_application_id
+}
+
+output "apphub_console_url" {
+  description = "Google Cloud console page of the environment's App Hub application"
+  value       = module.cloudrun.apphub_console_url
+}

@@ -28,6 +28,7 @@ When used with the **workshop-platform-eng** provisioning workflow:
 | **Cloud Logging bucket** | Application logs routed by a sink to a bucket of their own | Yes (retention: 30/60/90 days per env) |
 | **Alert policies** | CPU high, memory high, running instance count low | All environments |
 | **Cloud Trace** | Distributed tracing, sampled client-side through OpenTelemetry variables | Yes (sampling: 100 % / 10 % / 1 % per env) |
+| **App Hub application** | One application per environment registering the Cloud Run service and, with `main_domain`, the load balancer forwarding rules, so they are viewed and monitored as one unit | Yes (environment and criticality attributes per env) |
 
 ---
 
@@ -35,11 +36,12 @@ When used with the **workshop-platform-eng** provisioning workflow:
 
 GCP has no resource-group container below the project. All three environments
 live in the same project, and what groups one environment's resources is their
-**name prefix and labels**:
+**name prefix and labels**, plus an **App Hub application** per environment:
 
 | Group | Contains | Created by |
 |---|---|---|
-| `<app_name>-<env>` | All resources for one environment — VPC, subnets, firewall rules, router and NAT, DNS zones, connector, Cloud Run service, service accounts, Artifact Registry repository, load balancer, log bucket and sink, alert policies | Terraform, in this repo (per environment) |
+| `<app_name>-<env>` | All resources for one environment — VPC, subnets, firewall rules, router and NAT, DNS zones, connector, Cloud Run service, service accounts, Artifact Registry repository, load balancer, log bucket and sink, alert policies, App Hub application | Terraform, in this repo (per environment) |
+| App Hub application `<app_name>-<env>` | The environment's Cloud Run service and, with `main_domain`, its load balancer forwarding rules, registered as App Hub services | Terraform, in this repo (per environment) |
 | Terraform state bucket | The Terraform state for every environment | Bootstrap script in **workshop-platform-eng** |
 
 Labels are metadata, **not a container**: they have no lifecycle over the
@@ -49,6 +51,12 @@ resources that carry them.
   labels and the `<app_name>-<env>` name prefix
 - Resource types without labels (service accounts, firewall rules, IAM
   bindings) are identified by the name prefix alone
+
+The App Hub application is a **view, not a container** either: it records the
+environment's application-facing components with `environment` and
+`criticality` attributes and optional owners, and the console aggregates their
+health, metrics and logs under it. Deleting the application only unregisters
+them. Its console page is the `apphub_console_url` output.
 
 Practical implications:
 
@@ -91,7 +99,7 @@ terraform/
 └── modules/
     ├── monitoring/    # Cloud Logging bucket and sink, alert policies, trace sampling variables
     ├── networking/    # VPC, subnets, firewall, Cloud Router/NAT, Cloud DNS zones, VPC Access connector
-    └── cloudrun/      # Cloud Run service, service accounts, IAP, Artifact Registry remote repository, load balancer, certificate, DNS record
+    └── cloudrun/      # Cloud Run service, service accounts, IAP, Artifact Registry remote repository, load balancer, certificate, DNS record, App Hub application
 
 scripts/
 └── verify.sh          # Post-apply control-plane verification (see below)
@@ -222,6 +230,7 @@ encryption — are documented once under
 | **Deployment** (`traffic_split_enabled`) | All traffic to the latest revision | New revision deployed without traffic, then shifted gradually by the pipeline | New revision deployed without traffic, then shifted gradually by the pipeline |
 | **App DNS record** (with `main_domain`) | Public zone — resolvable from anywhere | VPC-private zone — resolves only inside the VPC | VPC-private zone — resolves only inside the VPC |
 | **Post-apply probe** | HTTPS on the `run.app` URL (and the FQDN): `302` to sign-in anonymously, `200` as the test identity | Control plane only | Control plane only |
+| **App Hub attributes** | Environment `DEVELOPMENT`, criticality `LOW` | Environment `STAGING`, criticality `MEDIUM` | Environment `PRODUCTION`, criticality `HIGH` |
 | **Checkov baseline** | `.checkov.nonprod.yaml` (relaxed) | `.checkov.nonprod.yaml` (relaxed) | `.checkov.yaml` (strict) |
 
 ---
@@ -497,8 +506,22 @@ gcloud config set project $GCP_PROJECT
 - **Billing**: a billing account linked to the project
 - **APIs**: `run`, `compute`, `vpcaccess`, `dns`, `artifactregistry`,
   `secretmanager`, `iap`, `certificatemanager`, `logging`, `monitoring`,
-  `cloudtrace`, `iam`, `iamcredentials` and `cloudresourcemanager`
+  `cloudtrace`, `iam`, `iamcredentials`, `cloudresourcemanager` and `apphub`
   (`.googleapis.com`), enabled with `gcloud services enable`
+- **App Hub boundary**: the project attached to itself as an App Hub service
+  project, so it is the management boundary for its own applications
+  (single-project setup). Run once by a principal with App Hub Admin
+  (`roles/apphub.admin`) on the project:
+
+  ```bash
+  gcloud apphub service-projects add $GCP_PROJECT --project=$GCP_PROJECT
+  ```
+
+  Project Editor does not include the attach permission. A freshly granted
+  App Hub Admin role can take a minute or two to propagate, during which the
+  command fails with `PERMISSION_DENIED`; retry it. Without the attachment the
+  application is still created, but registering services fails. Environment
+  teardown leaves the attachment in place.
 - **Service agents**: the IAP and Artifact Registry service agents, which the
   template grants roles to, created with `gcloud beta services identity create
   --service=<api>` (idempotent)
@@ -507,8 +530,9 @@ gcloud config set project $GCP_PROJECT
 - **OAuth client**: none — IAP uses a Google-managed client, and the test
   identity authenticates with an IAM-signed JWT
 - **Permissions**: the identity running Terraform creates networks, DNS zones,
-  service accounts, project IAM bindings, services and the load balancer —
-  project owner, or an equivalent set of admin roles
+  service accounts, project IAM bindings, services, the load balancer and App
+  Hub applications — project owner, or an equivalent set of admin roles
+  including App Hub Editor (`roles/apphub.editor`)
 
 ### Step 1 — Bootstrap Terraform state (one-time per app/account)
 
