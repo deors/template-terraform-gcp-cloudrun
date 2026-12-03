@@ -517,7 +517,11 @@ gcloud config set project $GCP_PROJECT
   gcloud apphub service-projects add $GCP_PROJECT --project=$GCP_PROJECT
   ```
 
-  Environment teardown leaves the attachment in place.
+  Project Editor does not include the attach permission. A freshly granted
+  App Hub Admin role can take a minute or two to propagate, during which the
+  command fails with `PERMISSION_DENIED`; retry it. Without the attachment the
+  application is still created, but registering services fails. Environment
+  teardown leaves the attachment in place.
 - **Service agents**: the IAP and Artifact Registry service agents, which the
   template grants roles to, created with `gcloud beta services identity create
   --service=<api>` (idempotent)
