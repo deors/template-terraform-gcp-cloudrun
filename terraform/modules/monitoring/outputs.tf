@@ -13,6 +13,16 @@ output "log_sink_name" {
   value       = google_logging_project_sink.app.name
 }
 
+output "flow_log_bucket_name" {
+  description = "Short name (bucket_id) of the Cloud Logging bucket for VPC flow logs: vpcflow-<name>-<environment>-<suffix>"
+  value       = google_logging_project_bucket_config.flow.bucket_id
+}
+
+output "flow_log_sink_name" {
+  description = "Name of the log sink routing the environment's VPC flow logs to the flow-log bucket"
+  value       = google_logging_project_sink.flow.name
+}
+
 output "alert_policy_ids" {
   description = "Map of alert policy short names to their resource IDs"
   value = {

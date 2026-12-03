@@ -39,6 +39,25 @@ variable "log_retention_days" {
   }
 }
 
+variable "flow_log_retention_days" {
+  description = "Retention period in days for the VPC flow-log bucket, independent of log_retention_days"
+  type        = number
+  default     = 30
+  validation {
+    condition     = var.flow_log_retention_days >= 1 && var.flow_log_retention_days <= 3650
+    error_message = "flow_log_retention_days must be between 1 and 3650 days."
+  }
+}
+
+variable "flow_log_subnet_names" {
+  description = "Names of the subnets whose VPC flow logs are routed to the flow-log bucket (networking module output)"
+  type        = list(string)
+  validation {
+    condition     = length(var.flow_log_subnet_names) > 0
+    error_message = "flow_log_subnet_names must name at least one subnet."
+  }
+}
+
 variable "enable_trace" {
   description = "Enable Cloud Trace distributed tracing configuration for the Cloud Run service"
   type        = bool

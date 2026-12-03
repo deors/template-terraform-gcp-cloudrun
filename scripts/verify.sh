@@ -160,6 +160,8 @@ NAT="nat-${PREFIX}"
 PRIVATE_ZONE="zone-${PREFIX}"
 APP_ZONE="zone-app-${PREFIX}"
 LOG_SINK="sink-run-${PREFIX}"
+FLOW_SINK="sink-vpcflow-${PREFIX}"
+FLOW_EXCLUSION="excl-vpcflow-${PREFIX}"
 FQDN=""
 [[ -n "$MAIN_DOMAIN" ]] && FQDN="${APP_LC}.${ENVIRONMENT}.${MAIN_DOMAIN}"
 
@@ -168,15 +170,15 @@ case "$ENVIRONMENT" in
   dev)
     EXPECTED_CPU=1; EXPECTED_MEMORY=512Mi; EXPECTED_MIN=1; EXPECTED_MAX=1
     EXPECTED_INGRESS=all; EXPECTED_LB_SCHEME=EXTERNAL_MANAGED
-    EXPECTED_RETENTION=30; END_TO_END=true ;;
+    EXPECTED_RETENTION=30; EXPECTED_FLOW_RETENTION=30; END_TO_END=true ;;
   staging)
     EXPECTED_CPU=1; EXPECTED_MEMORY=1Gi; EXPECTED_MIN=1; EXPECTED_MAX=3
     EXPECTED_INGRESS=internal-and-cloud-load-balancing; EXPECTED_LB_SCHEME=INTERNAL_MANAGED
-    EXPECTED_RETENTION=60; END_TO_END=false ;;
+    EXPECTED_RETENTION=60; EXPECTED_FLOW_RETENTION=60; END_TO_END=false ;;
   prod)
     EXPECTED_CPU=2; EXPECTED_MEMORY=2Gi; EXPECTED_MIN=3; EXPECTED_MAX=10
     EXPECTED_INGRESS=internal-and-cloud-load-balancing; EXPECTED_LB_SCHEME=INTERNAL_MANAGED
-    EXPECTED_RETENTION=90; END_TO_END=false ;;
+    EXPECTED_RETENTION=90; EXPECTED_FLOW_RETENTION=90; END_TO_END=false ;;
   *)
     # Unreachable while VALID_ENVIRONMENTS and this case stay in sync.
     FAILURES+=("ENVIRONMENT '$ENVIRONMENT' is accepted but has no expectation set")
@@ -437,6 +439,28 @@ if jq -e --arg s "resource.labels.service_name=\"${SERVICE}\"" '(.filter // "") 
 else
   fail "Log sink filter: does not select service ${SERVICE}"
 fi
+
+FLOW_BUCKETS=$(glist logging buckets list --location=global \
+  | jq --arg p "vpcflow-${PREFIX}-" '[.[] | select((.name | split("/") | last | startswith($p)) and .lifecycleState=="ACTIVE")]')
+assert_eq "Active flow-log buckets vpcflow-${PREFIX}-*" "$(jq 'length' <<<"$FLOW_BUCKETS")" "1"
+FLOW_BUCKET_NAME=$(jq -r '.[0].name // "missing"' <<<"$FLOW_BUCKETS")
+assert_eq "Flow-log bucket retention days" "$(jq -r '.[0].retentionDays // "missing"' <<<"$FLOW_BUCKETS")" "$EXPECTED_FLOW_RETENTION"
+
+FLOW_SINK_JSON=$(gobj logging sinks describe "$FLOW_SINK")
+assert_eq "Log sink $FLOW_SINK destination" "$(jq -r '.destination // "missing"' <<<"$FLOW_SINK_JSON")" "logging.googleapis.com/${FLOW_BUCKET_NAME}"
+FLOW_FILTER=$(jq -r '.filter // ""' <<<"$FLOW_SINK_JSON")
+for SUBNET in "snet-app-${PREFIX}" "snet-services-${PREFIX}" "snet-vpcc-${PREFIX}"; do
+  if [[ "$FLOW_FILTER" == *"vpc_flows"* && "$FLOW_FILTER" == *"\"${SUBNET}\""* ]]; then
+    pass "Flow-log sink filter selects subnet ${SUBNET}"
+  else
+    fail "Flow-log sink filter: does not select subnet ${SUBNET}"
+  fi
+done
+
+# Flow logs are stored once: the _Default sink carries an exclusion for them.
+DEFAULT_SINK_JSON=$(gobj logging sinks describe _Default)
+assert_eq "_Default sink exclusion $FLOW_EXCLUSION" \
+  "$(jq -r --arg n "$FLOW_EXCLUSION" '[(.exclusions // [])[] | select(.name==$n and ((.filter // "") | contains("vpc_flows")) and ((.disabled // false) | not))] | if length == 1 then "active" else "missing" end' <<<"$DEFAULT_SINK_JSON")" "active"
 echo "::endgroup::"
 
 # ── Alert policies ────────────────────────────────────────────────────────────

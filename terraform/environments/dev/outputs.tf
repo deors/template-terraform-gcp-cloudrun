@@ -43,6 +43,11 @@ output "log_bucket_name" {
   value       = module.monitoring.log_bucket_name
 }
 
+output "flow_log_bucket_name" {
+  description = "Cloud Logging bucket holding the VPC flow logs"
+  value       = module.monitoring.flow_log_bucket_name
+}
+
 output "auth_mode" {
   description = "How requests are authenticated before reaching the container"
   value       = module.cloudrun.auth_mode

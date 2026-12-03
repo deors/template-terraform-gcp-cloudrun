@@ -18,6 +18,15 @@ output "subnet_ids" {
   }
 }
 
+output "flow_log_subnet_names" {
+  description = "Names of the subnets that emit VPC flow logs"
+  value = [
+    google_compute_subnetwork.app.name,
+    google_compute_subnetwork.services.name,
+    google_compute_subnetwork.connector.name,
+  ]
+}
+
 output "app_subnet_id" {
   description = "ID of the app subnet"
   value       = google_compute_subnetwork.app.id
