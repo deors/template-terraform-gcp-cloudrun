@@ -46,6 +46,43 @@ resource "google_logging_project_sink" "app" {
   unique_writer_identity = true
 }
 
+# VPC flow logs of this environment's subnets only.
+locals {
+  flow_log_filter = join(" AND ", [
+    "logName=\"projects/${var.project_id}/logs/compute.googleapis.com%2Fvpc_flows\"",
+    "resource.type=\"gce_subnetwork\"",
+    "resource.labels.subnetwork_name=(${join(" OR ", [for n in var.flow_log_subnet_names : "\"${n}\""])})",
+  ])
+}
+
+resource "google_logging_project_bucket_config" "flow" {
+  project        = var.project_id
+  location       = var.location
+  bucket_id      = "vpcflow-${local.prefix}-${random_id.log_bucket.hex}"
+  description    = "VPC flow logs for ${local.prefix}"
+  retention_days = var.flow_log_retention_days
+}
+
+resource "google_logging_project_sink" "flow" {
+  project     = var.project_id
+  name        = "sink-vpcflow-${local.prefix}"
+  destination = "logging.googleapis.com/${google_logging_project_bucket_config.flow.id}"
+  filter      = local.flow_log_filter
+
+  unique_writer_identity = true
+}
+
+# Project exclusions apply to the _Default sink only, so the flow logs are
+# stored once, in the bucket above.
+resource "google_logging_project_exclusion" "flow_from_default" {
+  project     = var.project_id
+  name        = "excl-vpcflow-${local.prefix}"
+  description = "VPC flow logs for ${local.prefix}, kept in ${google_logging_project_bucket_config.flow.bucket_id}"
+  filter      = local.flow_log_filter
+
+  depends_on = [google_logging_project_sink.flow]
+}
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Cloud Monitoring alert policies
 # No notification channel is wired; the caller attaches routing out of band.

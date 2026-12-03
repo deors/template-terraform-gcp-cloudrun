@@ -19,7 +19,7 @@ When used with the **workshop-platform-eng** provisioning workflow:
 | **Firewall rules** | Logged deny-all ingress and egress, with allow rules only for the VPC subnets, Google APIs and approved destinations | All environments |
 | **Cloud Router + Cloud NAT** | Outbound path to approved external destinations | All environments |
 | **Cloud DNS** | Split-horizon: app FQDN record for the load balancer; VPC-private zones for internal names and `googleapis.com` | Yes (public zone record in dev, VPC-private zone in staging/prod) |
-| **VPC Flow Logs** | Network traffic diagnostics on every subnet | All environments |
+| **VPC Flow Logs** | Network traffic diagnostics on every subnet, routed by a sink to a flow-log bucket of their own and excluded from `_Default` | Yes (retention: 30/60/90 days per env) |
 | **Serverless VPC Access connector** | Carries all Cloud Run egress into the VPC, where the firewall applies | All environments |
 | **Load balancer** | Regional Application Load Balancer with Certificate Manager certificate and HTTP→HTTPS redirect, when `main_domain` is set | Yes (external in dev, internal in staging/prod) |
 | **Cloud Run service** | Container runtime with dedicated service account, health probes, ingress restriction and all egress through the connector | Yes (CPU/memory, instance range and ingress per env) |
@@ -40,7 +40,7 @@ live in the same project, and what groups one environment's resources is their
 
 | Group | Contains | Created by |
 |---|---|---|
-| `<app_name>-<env>` | All resources for one environment — VPC, subnets, firewall rules, router and NAT, DNS zones, connector, Cloud Run service, service accounts, Artifact Registry repository, load balancer, log bucket and sink, alert policies, App Hub application | Terraform, in this repo (per environment) |
+| `<app_name>-<env>` | All resources for one environment — VPC, subnets, firewall rules, router and NAT, DNS zones, connector, Cloud Run service, service accounts, Artifact Registry repository, load balancer, application and flow-log buckets and sinks, `_Default` exclusion for the flow logs, alert policies, App Hub application | Terraform, in this repo (per environment) |
 | App Hub application `<app_name>-<env>` | The environment's Cloud Run service and, with `main_domain`, its load balancer forwarding rules, registered as App Hub services | Terraform, in this repo (per environment) |
 | Terraform state bucket | The Terraform state for every environment | Bootstrap script in **workshop-platform-eng** |
 
@@ -97,7 +97,7 @@ terraform/
 │   └── prod/          # Production: 2 vCPU/2Gi, 3–10 instances, internal ingress and LB, 90-day logs
 │
 └── modules/
-    ├── monitoring/    # Cloud Logging bucket and sink, alert policies, trace sampling variables
+    ├── monitoring/    # Cloud Logging buckets and sinks (application, VPC flow logs), alert policies, trace sampling variables
     ├── networking/    # VPC, subnets, firewall, Cloud Router/NAT, Cloud DNS zones, VPC Access connector
     └── cloudrun/      # Cloud Run service, service accounts, IAP, Artifact Registry remote repository, load balancer, certificate, DNS record, App Hub application
 
@@ -173,8 +173,10 @@ setting; with `MAIN_DOMAIN`, the forwarding rules' scheme, the SSL policy, the
 certificate, and split-horizon DNS: the public A record asserted in dev; in
 staging and prod the private A record asserted and any public record other than
 the certificate's DNS authorization asserted **absent**), end to end, logging
-(one active application log bucket with the per-environment retention,
-30/60/90 days, and the sink routing the service's logs to it), alert policies
+(one active application log bucket and one active flow-log bucket, each with
+the per-environment retention, 30/60/90 days; the sinks routing the service's
+logs and the environment's subnet flow logs to them; and the `_Default` sink's
+exclusion for those flow logs), alert policies
 (CPU, memory, instance count — existence and enablement, since a fresh
 deployment has no metric history), and networking (custom-mode VPC, flow logs
 and Private Google Access on every subnet, the proxy-only subnet, Cloud NAT and
@@ -225,7 +227,7 @@ encryption — are documented once under
 | **Availability** | Single instance, no zonal redundancy | Instances spread across the region's zones | At least three instances across the region's zones |
 | **Exposure** | Internet-facing — ingress all and an external load balancer, for CI smoke tests from GitHub-hosted runners (no fixed IP, not in the VPC); IAP still applies | Internal — ingress from the VPC and an internal load balancer only | Internal — ingress from the VPC and an internal load balancer only |
 | **VPC CIDR** | `10.10.0.0/16` | `10.20.0.0/16` | `10.30.0.0/16` |
-| **Log retention** | 30 days | 60 days | 90 days |
+| **Log retention** (application and flow logs, set independently) | 30 days | 60 days | 90 days |
 | **Trace sampling** | 100 % — full capture while developing | 10 % | 1 % — low overhead at production volume |
 | **Deployment** (`traffic_split_enabled`) | All traffic to the latest revision | New revision deployed without traffic, then shifted gradually by the pipeline | New revision deployed without traffic, then shifted gradually by the pipeline |
 | **App DNS record** (with `main_domain`) | Public zone — resolvable from anywhere | VPC-private zone — resolves only inside the VPC | VPC-private zone — resolves only inside the VPC |
@@ -241,7 +243,7 @@ encryption — are documented once under
 
 - **Egress**: all Cloud Run outbound traffic goes through the VPC connector into a logged deny-all firewall; only the VPC subnets, Google APIs (HTTPS, Private Google Access) and approved `egress_allowed_cidrs` (HTTPS, Cloud NAT) are open
 - **Inbound**: ingress internal and load balancer only in staging/prod; dev ingress is open for CI access, behind IAP like every environment
-- **Flow Logs**: VPC traffic logged to Cloud Logging on every subnet (5-minute aggregation, 50 % sampling) for compliance audit trails
+- **Flow Logs**: VPC traffic logged on every subnet (5-minute aggregation, 50 % sampling) for compliance audit trails, kept in a per-environment flow-log bucket with its own retention (`flow_log_retention_days`) and excluded from the `_Default` bucket so it is stored once
 - **DNS**: split-horizon — internal environments (staging, prod) publish their FQDN only in a VPC-private zone, so internal addresses never appear in public DNS. Only the certificate's DNS authorization record is public in every environment. `verify.sh` asserts the public record's absence for those environments
 
 ### Identity & Access
@@ -255,7 +257,7 @@ encryption — are documented once under
 ### Compliance
 
 - **Checkov**: Infrastructure security policy enforcement with environment-specific baselines (prod strict, dev/staging relaxed), plus custom policies in [`checkov/`](checkov/README.md)
-- **Logging**: application logs → per-environment Cloud Logging bucket; load balancer, flow, firewall, NAT and audit logs → Cloud Logging
+- **Logging**: application logs and VPC flow logs → a per-environment Cloud Logging bucket each; load balancer, firewall, NAT and audit logs → Cloud Logging
 - **Cloud Trace**: End-to-end distributed tracing with environment-appropriate sampling rates
 - **Encryption**: TLS in transit (client to load balancer or `run.app`, load balancer to Cloud Run); Google-managed keys at rest — customer-managed keys are out of scope, so the Artifact Registry CMEK check is skipped
 

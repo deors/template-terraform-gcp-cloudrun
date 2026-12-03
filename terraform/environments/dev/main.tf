@@ -10,7 +10,7 @@ locals {
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Monitoring (Cloud Logging bucket, alert policies, trace sampling)
+# Monitoring (Cloud Logging buckets for app and flow logs, alert policies, trace sampling)
 # ──────────────────────────────────────────────────────────────────────────────
 module "monitoring" {
   source = "../../modules/monitoring"
@@ -20,7 +20,9 @@ module "monitoring" {
   labels      = local.common_labels
   project_id  = var.gcp_project_id
 
-  log_retention_days = 30
+  log_retention_days      = 30
+  flow_log_retention_days = 30
+  flow_log_subnet_names   = module.networking.flow_log_subnet_names
 
   # Dev: sample every trace for full visibility during development
   enable_trace        = true
