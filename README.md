@@ -568,7 +568,7 @@ export TFSTATE_BUCKET=tf-state-${APP_NAME}-${GCP_PROJECT}
 Creates a dedicated Cloud Storage bucket for remote state (idempotent), with
 object versioning, uniform bucket-level access and public access prevention.
 `TFSTATE_BUCKET` is the same value the script prints as `TFSTATE_BUCKET`; the
-formula holds for app names of up to 20 characters without underscores
+formula holds for lowercase app names of up to 20 characters without underscores
 (otherwise use the printed value).
 
 ### Step 2 — Security scan (Checkov)
