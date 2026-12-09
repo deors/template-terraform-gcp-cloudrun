@@ -562,13 +562,14 @@ cd /path/to/workshop-platform-eng
   --gcp-region $GCP_REGION \
   --app-name $APP_NAME
 
-export TFSTATE_BUCKET=<bucket reported by the script>
+export TFSTATE_BUCKET=tf-state-${APP_NAME}-${GCP_PROJECT}
 ```
 
 Creates a dedicated Cloud Storage bucket for remote state (idempotent), with
 object versioning, uniform bucket-level access and public access prevention.
-Until the GCP script is available in the orchestrator, any bucket with those
-three settings works.
+`TFSTATE_BUCKET` is the same value the script prints as `TFSTATE_BUCKET`; the
+formula holds for app names of up to 20 characters without underscores
+(otherwise use the printed value).
 
 ### Step 2 — Security scan (Checkov)
 
