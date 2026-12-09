@@ -558,7 +558,7 @@ From the **workshop-platform-eng** repository:
 ```bash
 cd /path/to/workshop-platform-eng
 ./scripts/bootstrap-tfstate-gcp.sh \
-  --gcp-project $GCP_PROJECT \
+  --gcp-project-id $GCP_PROJECT \
   --gcp-region $GCP_REGION \
   --app-name $APP_NAME
 
