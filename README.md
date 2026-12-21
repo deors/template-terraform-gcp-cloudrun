@@ -102,7 +102,8 @@ terraform/
     └── cloudrun/      # Cloud Run service, service accounts, IAP, Artifact Registry remote repository, load balancer, certificate, DNS record, App Hub application
 
 scripts/
-└── verify.sh          # Post-apply control-plane verification (see below)
+├── manage-app-access.sh  # Grant, revoke and list the people who may sign in, per environment
+└── verify.sh             # Post-apply control-plane verification (see below)
 
 checkov/               # Custom Checkov policies (CKV2_GCPCR_*), see checkov/README.md
 ```
@@ -437,13 +438,24 @@ Access is by assignment: only principals holding
 them in IAM member format (`user:alice@example.com`,
 `group:team@example.com`); a group is the practical choice, since onboarding is
 then a group membership change rather than an apply. The grants are additive,
-so access given outside Terraform is kept by later applies:
+so access given outside Terraform is kept by later applies.
+`scripts/manage-app-access.sh` grants, revokes and lists access to one
+environment; a bare email is taken as `user:`:
 
 ```bash
-gcloud iap web add-iam-policy-binding --resource-type=cloud-run \
-  --service=<app>-<env> --region=<region> --project=<project> \
-  --member=user:<email> --role=roles/iap.httpsResourceAccessor
+export GCP_PROJECT=<project> GCP_REGION=<region>
+scripts/manage-app-access.sh <app_name> <env> add    user:<email>
+scripts/manage-app-access.sh <app_name> <env> remove user:<email>
+scripts/manage-app-access.sh <app_name> <env> list
 ```
+
+`add` and `remove` are idempotent and take effect within a few minutes. `list`
+marks the test identity, which `remove` refuses, and the `auth_members` grants
+when the environment's `terraform.tfvars` is present; removing one of those
+warns that the next apply grants it again. Changing access needs
+`roles/iap.admin` on the service. The script exits `0` when done (including
+nothing to change), `1` when the service is missing or a call is refused, and
+`2` on invalid invocation.
 
 IAP uses a Google-managed OAuth client, so there is no OAuth client or consent
 screen to create. That client admits only identities from the project's own
